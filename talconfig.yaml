@@ -19,6 +19,15 @@ patches:
           oidc-username-prefix: "-"
           oidc-groups-claim: groups
 
+controlPlane:
+  patches:
+    - |-
+      cluster:
+        etcd:
+          extraArgs:
+            auto-compaction-mode: periodic
+            auto-compaction-retention: 5m
+
 # ref: https://docs.siderolabs.com/kubernetes-guides/cni/deploying-cilium
 # skipEnvsubst: true preserves ${BIN_PATH} in Cilium init container commands
 # Top-level placement required: talhelper v3 silently ignores controlPlane.inlineManifests.
