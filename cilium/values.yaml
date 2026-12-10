@@ -1,6 +1,15 @@
-# ref: https://docs.siderolabs.com/kubernetes-guides/cni/deploying-cilium
+# Keep identical to homelab-gitops infrastructure/cilium/controller/helmrelease.yaml spec.values:
+# talosctl upgrade-k8s force-applies this bootstrap manifest over the Flux-managed release.
 
-# Talos prohibits runtime kernel module loading, so SYS_MODULE must be excluded
+# Cilium version first installed on this cluster; keeps datapath defaults stable across minor upgrades
+upgradeCompatibility: "1.19"
+# ============================================================
+# Talos-specific settings — must match yh-talos cilium/values.yaml
+#
+# These are required for Talos compatibility. Omitting any of these
+# would cause Flux upgrade to revert to chart defaults (e.g. SYS_MODULE
+# would be added back, breaking Cilium agent on Talos nodes).
+# ============================================================
 securityContext:
   capabilities:
     ciliumAgent:
@@ -19,16 +28,36 @@ securityContext:
       - NET_ADMIN
       - SYS_ADMIN
       - SYS_RESOURCE
-
 cgroup:
   autoMount:
     enabled: false
   hostRoot: /sys/fs/cgroup
-
 # localhost:7445 = KubePrism, Talos's built-in local API proxy
 kubeProxyReplacement: "true"
 k8sServiceHost: localhost
 k8sServicePort: 7445
-
 ipam:
   mode: kubernetes
+# WireGuard transparent encryption for pod-to-pod traffic (node-to-node overlay)
+# nodeEncryption: false = host network traffic is not encrypted
+encryption:
+  enabled: true
+  type: wireguard
+  nodeEncryption: false
+envoy:
+  enabled: true
+gatewayAPI:
+  enabled: true
+  gatewayClass:
+    create: "true"
+hubble:
+  relay:
+    enabled: true
+  ui:
+    enabled: true
+l2announcements:
+  enabled: true
+# Mitigate operator API call increase from L2 announcements
+k8sClientRateLimit:
+  qps: 50
+  burst: 100

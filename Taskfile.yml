@@ -8,7 +8,7 @@ vars:
   OP_VAULT: Private
   OP_ITEM: talhelper-age-key
   OP_FIELD: private key
-  CILIUM_VERSION: "1.19.2"
+  CILIUM_VERSION: "1.19.11"
 
 env:
   TALOSCONFIG: ./clusterconfig/talosconfig
@@ -79,8 +79,9 @@ tasks:
           --namespace kube-system \
           --values cilium/values.yaml \
         > cilium/bootstrap_helm.tmp
+        # Drop chart-generated TLS Secrets: helm template creates new random certs on every render, which upgrade-k8s would force over the live ones
         # helm template omits meta.helm.sh/* annotations; add them so Flux HelmRelease can adopt
-        yq eval-all '
+        yq eval-all 'select(.kind != "Secret") |
             .metadata.annotations["meta.helm.sh/release-name"] = "cilium" |
             .metadata.annotations["meta.helm.sh/release-namespace"] = "kube-system" |
             .metadata.labels["app.kubernetes.io/managed-by"] = "Helm"
