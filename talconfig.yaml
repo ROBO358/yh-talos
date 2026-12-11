@@ -1,6 +1,6 @@
 clusterName: yh-cluster
 endpoint: https://192.168.1.200:6443
-talosVersion: v1.12.6
+talosVersion: v1.12.12
 kubernetesVersion: v1.35.2
 
 cniConfig:
