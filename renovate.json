@@ -1,0 +1,49 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["local>ROBO358/renovate-config"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Talos version in topf.yaml",
+      "managerFilePatterns": ["/^topf\\.yaml$/"],
+      "matchStrings": ["talosVersion: (?<currentValue>\\S+)"],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "siderolabs/talos",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "Kubernetes version in topf.yaml",
+      "managerFilePatterns": ["/^topf\\.yaml$/"],
+      "matchStrings": ["kubernetesVersion: (?<currentValue>\\S+)"],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "kubernetes/kubernetes",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "Cilium chart rendered into the bootstrap inline manifest",
+      "managerFilePatterns": ["/^Taskfile\\.yml$/"],
+      "matchStrings": ["CILIUM_VERSION: \"(?<currentValue>[^\"]+)\""],
+      "datasourceTemplate": "helm",
+      "registryUrlTemplate": "https://helm.cilium.io/",
+      "depNameTemplate": "cilium"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Merging only changes topf.yaml; the cluster is upgraded by running the upgrade from the PR branch",
+      "matchDepNames": ["siderolabs/talos", "kubernetes/kubernetes"],
+      "dependencyDashboardApproval": true,
+      "separateMinorPatch": true,
+      "separateMultipleMinor": true,
+      "prBodyNotes": ["From this branch, run `task upgrade:talos` (Talos) or `task upgrade:k8s:dry-run` then `task upgrade:k8s` (Kubernetes) before merging; afterwards `task apply:dry-run` must report no changes."]
+    },
+    {
+      "description": "Must move together with the homelab-gitops Cilium HelmRelease",
+      "matchDepNames": ["cilium"],
+      "dependencyDashboardApproval": true,
+      "prBodyNotes": ["Update the homelab-gitops Cilium HelmRelease in the same change, and run `task cilium:render` (helm must match the helm-controller minor) and commit its output."]
+    }
+  ]
+}
