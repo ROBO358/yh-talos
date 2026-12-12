@@ -36,7 +36,8 @@ cgroup:
 kubeProxyReplacement: "true"
 k8sServiceHost: localhost
 k8sServicePort: 7445
-# Chart default is null and its template checks hasKey: helm 4.1 keeps the key and renders an empty --k8s-api-server-urls=, helm-controller (Helm 4.3) drops it. An explicit null removes the key in both.
+# Makes helm-controller (Helm 4.3) render the empty --k8s-api-server-urls= init arg that the Talos bootstrap manifest has.
+# Helm 4.1 and 4.3 treat this null oppositely: render cilium/bootstrap.yaml with the Helm version helm-controller uses.
 k8s:
   apiServerURLs: null
 ipam:
