@@ -11,7 +11,7 @@ Kubernetes ワークロードおよび Cilium の日常運用（HelmRelease に�
 - クラスタ名: `yh-cluster`
 - 構成: Control Plane 3台 (c1-c3) + Worker 3台 (w1-w3)
 - VIP: `192.168.1.200:6443`（Control Plane 3台が共有）
-- Talos: `v1.12.6` / Kubernetes: `v1.35.2`
+- Talos: `v1.14.7` / Kubernetes: `v1.36.7`
 - CNI: Cilium（kube-proxy 置き換え）※ L2 Announcements は homelab-gitops の HelmRelease sync 後に有効化予定
 
 ## リポジトリ分担
@@ -38,7 +38,11 @@ Cilium はクラスタの CNI として動作するため、**Flux が起動す�
 3. Flux が homelab-gitops を sync → Cilium の `HelmRelease` が **既存リソースを引き継ぐ**
 4. 以降、Cilium の設定変更・バージョンアップは homelab-gitops 側で管理
 
-Talos の `inlineManifests` は「存在しないリソースのみ作成」する仕様のため、ステップ 3 で Flux の HelmRelease と管理権競合は発生しない。
+bootstrap 時の Talos は存在しないリソースのみ作成するため、ステップ 3 で Flux の HelmRelease と管理権競合は発生しない。ただし Talos 1.13 以降の `talosctl upgrade-k8s` は、inline manifest を既存リソースへ server-side apply で強制適用し、manifest から消えたリソースを prune する。このため:
+
+- `cilium/values.yaml` は homelab-gitops の HelmRelease の `spec.values` と同一に保つ
+- `cilium/bootstrap.yaml` は helm-controller と同じ版の Helm で描画する（Helm 4.1 と 4.3 は chart の null 値の扱いが逆で、cilium DaemonSet の引数が変わる）
+- `upgrade-k8s` の前に `talhelper gencommand upgrade-k8s --extra-flags=--dry-run | bash` を実行し、Cilium のリソースに annotation 以外の差分が無いことを確認する
 
 ### Cilium バージョンの同期
 
@@ -48,6 +52,15 @@ Cilium のバージョンは **両リポジトリで一致させる必要があ�
 - homelab-gitops: `infrastructure/cilium/controller/helmrelease.yaml` の `spec.chart.spec.version`
 
 片方のみ更新すると次回リビルド時に想定外のバージョン変動が発生する。**両方を同じコミット/PR 単位で更新する**。
+
+## genconfig が使えない制約
+
+talhelper 3.1.17（アーカイブ済み、Talos machinery v1.14.0-alpha.2）は Talos 1.14 用の config を生成できない。`talosVersion: v1.14.x` では `.cluster.apiServer` と `.cluster.proxy` が KubeAPIServerConfig / KubeProxyConfig ドキュメントと衝突してエラーになる。
+
+- `task genconfig` と、それを先に実行する `task apply*` / `task upgrade:talos*` は使えない
+- ノードは Talos 1.12 向けに生成した v1alpha1 形式の config のまま Talos 1.14 で動作している
+- `talhelper gencommand upgrade` / `upgrade-k8s` は genconfig を使わないため、Talos・Kubernetes の更新はできる
+- talhelper の後継ツールへ移行するときに、patch を KubeAPIServerConfig / KubeProxyConfig へ移す
 
 ## よく使うコマンド
 
@@ -151,19 +164,17 @@ Worker 3台（w1〜w3）は Longhorn の CSI ドライバに必要な拡張と b
 
 CP ノードには上記設定は不要（Longhorn は Worker にのみ展開）。
 
-### Worker の Talos アップグレード
+### Talos アップグレード
 
-**Longhorn インストール後は `task upgrade:talos` を使ってはいけない。** `upgrade:talos` は `--preserve` なしでアップグレードするため EPHEMERAL を wipe し、Longhorn のボリュームデータが消滅する。
-
-Worker を個別にアップグレードする場合は必ず：
+1 台ずつ c1 → c3 → w1 → w3 の順に実行し、全ノード Ready・etcd 正常・Longhorn の全 volume が `healthy` に戻ってから次のノードへ進む。
 
 ```bash
-task upgrade:talos:node:preserve NODE=w1-k8s-yh
-task upgrade:talos:node:preserve NODE=w2-k8s-yh
-task upgrade:talos:node:preserve NODE=w3-k8s-yh
+eval "$(talhelper gencommand upgrade --node w1-k8s-yh | tr -d ';') --drain-timeout=45m"
 ```
 
-CP ノードのアップグレードは `task upgrade:talos:node NODE=c1-k8s-yh` で問題ない（CP は Longhorn データを持たない）。
+- Worker の drain は、Longhorn の最後の健全な replica を持つノードでは PDB に止められ、replica の再構築完了を待つ。再構築には 25 分程度かかることがあるため、`--drain-timeout` を長めに取る
+- talosctl はノードと同じ minor のものを使う（1.13 の talosctl から 1.12 のノードへの upgrade は gRPC の keepalive 不一致で切断された）
+- Talos 1.8 以降の upgrade はシステムディスクを消さない（`--preserve` は常に有効で、talosctl 1.14 にはフラグ自体が無い。`task upgrade:talos:node:preserve` はエラーになる）
 
 ### machine.files の注意点
 
