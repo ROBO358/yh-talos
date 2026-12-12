@@ -1,0 +1,26 @@
+clusterName: yh-cluster
+clusterEndpoint: https://192.168.1.200:6443
+kubernetesVersion: 1.36.7
+talosVersion: 1.14.7
+secureboot: true
+schematicId: "@schematic.yaml.tpl"
+nodes:
+  - host: c1-k8s-yh
+    ip: 192.168.1.201
+    role: control-plane
+  - host: c2-k8s-yh
+    ip: 192.168.1.202
+    role: control-plane
+  - host: c3-k8s-yh
+    ip: 192.168.1.203
+    role: control-plane
+  - host: w1-k8s-yh
+    ip: 192.168.1.211
+    role: worker
+  - host: w2-k8s-yh
+    ip: 192.168.1.212
+    role: worker
+  - host: w3-k8s-yh
+    ip: 192.168.1.213
+    role: worker
+patchesDir: patches

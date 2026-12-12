@@ -1,0 +1,5 @@
+cluster:
+  etcd:
+    extraArgs:
+      auto-compaction-mode: periodic
+      auto-compaction-retention: 5m

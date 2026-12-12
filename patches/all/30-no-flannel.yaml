@@ -1,0 +1,4 @@
+# Cilium is the CNI (bootstrapped via the inline manifest); Talos 1.14 means "no built-in CNI" by having no KubeFlannelCNIConfig
+apiVersion: v1alpha1
+kind: KubeFlannelCNIConfig
+$patch: delete

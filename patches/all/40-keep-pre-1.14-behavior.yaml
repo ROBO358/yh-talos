@@ -1,0 +1,14 @@
+# Talos 1.14 emits these for new clusters only; existing clusters keep the previous behavior without them.
+# workloadIsolation moves kubelet/pods into a sandbox namespace that cannot reach the host iscsid, which Longhorn needs.
+apiVersion: v1alpha1
+kind: SecurityProfileConfig
+$patch: delete
+---
+apiVersion: v1alpha1
+kind: VolumeConfig
+name: EPHEMERAL
+$patch: delete
+---
+apiVersion: v1alpha1
+kind: FilesystemTrimConfig
+$patch: delete

@@ -4,10 +4,10 @@ Talos Linux cluster IaC for `yh-cluster`.
 
 This repository manages:
 
-- Talos machine configuration (via [talhelper](https://github.com/budimanjojo/talhelper))
+- Talos machine configuration (via [topf](https://github.com/postfinance/topf): `topf.yaml` + `patches/`)
 - Cluster secrets (SOPS + age, age key in 1Password)
 - Cluster lifecycle tasks (bootstrap, apply, upgrade, destroy, rebuild)
-- **CNI (Cilium) bootstrap manifest** — rendered from `cilium/values.yaml` and embedded into Talos machine config via `inlineManifests`
+- **CNI (Cilium) bootstrap manifest** — rendered from `cilium/values.yaml` into `patches/control-plane/50-cilium.yaml` (`inlineManifests`)
 
 Kubernetes workloads, Flux GitOps, and **day-2 Cilium management** (HelmRelease, CRDs) are in [homelab-gitops](https://github.com/ROBO358/homelab-gitops).
 
@@ -22,7 +22,7 @@ See [CLAUDE.md](./CLAUDE.md) for details on the repository split, Cilium bootstr
 | ノード設定を変更した（IP・CNI・バージョン等） | `task apply` |
 | etcd・kubelet データをリセットして一から起動し直す | `task rebuild` |
 | 設定変更 + リセット両方必要（上記組み合わせ） | `task apply` → `task rebuild` |
-| シークレット（CA証明書・トークン）をローテーションしてリセット | `task secrets:rotate` → `task bootstrap` → `task kubeconfig` |
+| Kubernetes API の CA をローテーションする（再構築なし） | `talosctl rotate-ca`（手順は CLAUDE.md） |
 
 > **EPHEMERAL vs STATE**: `task rebuild` は EPHEMERAL パーティション（etcd・kubelet データ）のみ消去する。  
 > STATE パーティション（Machineconfig・IP 設定）は保持されるため、事前に `task apply` で最新設定を書き込んでおく必要がある。
@@ -31,19 +31,20 @@ See [CLAUDE.md](./CLAUDE.md) for details on the repository split, Cilium bootstr
 
 - WSL2 から `192.168.1.0/24` への疎通確認（`talosctl version --nodes 192.168.1.201` で応答があること）
 - 1Password CLI (`op.exe`) でログイン済み
-- 必要ツール: `talosctl`, `talhelper`, `helm`, `task`, `yq`
+- 必要ツール: `talosctl`, `topf`, `sops`, `helm`, `task`, `yq`
 
 ### 手順
 
 #### 1. 設定を全ノードの STATE に書き込む
 
-`talconfig.yaml` や `cilium/values.yaml` を変更した場合、または最後の apply から時間が経っている場合に実行する。
+`topf.yaml` や `patches/` を変更した場合、または最後の apply から時間が経っている場合に実行する。
 
 ```bash
+task apply:dry-run
 task apply
 ```
 
-- `talhelper genconfig` → `cilium:render`（helm template）→ 全 6 ノードへ apply の順で実行される
+- topf が `secrets.yaml`（SOPS）を復号して各ノードの config を生成し、1 台ずつ差分を表示・確認しながら no-reboot で適用する
 - "Applied configuration without a reboot" は設定変更なし（STATE と同じ内容）を意味する
 - c1 で接続 timeout が出ても exit 0 なら問題ない（STATE は書き込まれている）
 
@@ -57,7 +58,7 @@ task rebuild --yes
 
 1. **destroy**: 全 6 ノードの EPHEMERAL を並列に消去してリブート。各ノードを自身の IP でエンドポイント指定して独立して reset するため、1 ノードが再起動しても他ノードへの reset が影響を受けない
 2. **ノード復帰待ち**: 全ノードが `talosctl version` に応答するまでポーリング
-3. **bootstrap**: c1 で etcd を初期化。`cluster.inlineManifests` から Cilium を展開
+3. **bootstrap**: `topf apply --auto-bootstrap` で最初の CP の etcd を初期化。`cluster.inlineManifests` から Cilium を展開
 4. **kubeconfig**: `~/.kube/config` に `admin@yh-cluster` コンテキストをマージ（既存は `admin@yh-cluster-1` にリネーム）
 
 #### 3. コンテキストを切り替える
@@ -124,7 +125,7 @@ task kubeconfig
 ### Done
 - [x] Talos cluster setup (3 control planes + 3 workers)
 - [x] SOPS + age encryption for cluster secrets (age key stored in 1Password)
-- [x] Taskfile automation (genconfig, apply, bootstrap, upgrade, health, reboot, destroy, rebuild)
+- [x] Taskfile automation (render, apply, bootstrap, upgrade, health, reboot, destroy, rebuild)
 - [x] Flux bootstrap → [homelab-gitops](https://github.com/ROBO358/homelab-gitops)
 - [x] Cilium CNI — kube-proxy replacement + WireGuard encryption + L2 Announcements + Gateway API + Hubble (bootstrap via `inlineManifests`, day-2 in homelab-gitops)
 - [x] Worker nodes prepared for Longhorn — `siderolabs/iscsi-tools` + `siderolabs/util-linux-tools` extensions, `/var/mnt/longhorn` kubelet extraMount
