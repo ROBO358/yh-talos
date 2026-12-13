@@ -106,6 +106,10 @@ Talos 1.14 は machine config の多くを v1alpha1 から個別の document（`
 - **匿名アクセスは `/livez`・`/readyz`・`/healthz` に限って許可する**。Talos 1.14 は kube-apiserver の static pod に認証なしの HTTP probe を付けるため、匿名を完全に無効にすると startup probe が失敗し、kube-apiserver が再起動を繰り返す
 - **CNI なし**は `KubeFlannelCNIConfig` を `$patch: delete` で消して表す
 - **Worker の kubelet は v1alpha1 の `machine.kubelet` に残している**。`KubeletConfig` には `extraMounts` が無く、kubelet が標準で持つ `/var/mnt` は `ro`・`rslave` なので、Longhorn のデータパスに要る `rshared`・`rw` の bind mount を表せないため
+  - Talos は v1alpha1 の `extraMounts` を deprecated にしており、将来削除する（[siderolabs/talos#13716](https://github.com/siderolabs/talos/issues/13716): user volume があれば不要という判断）
+  - 一方 Longhorn の Talos 向け手順（1.13）は、`UserVolumeConfig` を使う場合でも `/var/mnt/longhorn` を `rshared`・`rw` で kubelet に mount するよう求めている
+  - Talos の推奨形（Longhorn 用の `UserVolumeConfig`）に移るには、Worker のディスク（NVMe 1 本）で EPHEMERAL を縮める必要があり、Worker を 1 台ずつ初期化して replica を再構築することになる
+  - Talos が削除を予告したら、まず Worker 1 台で「`UserVolumeConfig` + `extraMounts` なし」で Longhorn が動くかを検証してから残りに広げる
 - **Talos 1.14 が新規クラスタ向けに入れる `SecurityProfileConfig`（workloadIsolation）・`VolumeConfig EPHEMERAL`（secure mount）・`FilesystemTrimConfig` は `$patch: delete` で外している**（`patches/all/40-keep-pre-1.14-behavior.yaml`）。workloadIsolation は kubelet と Pod をホストの `iscsid` に届かない名前空間へ移し、Longhorn が使えなくなる可能性がある。有効にする場合は Longhorn の動作を個別に検証する
 
 ## シークレット管理
