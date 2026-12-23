@@ -1,6 +1,6 @@
 clusterName: yh-cluster
 clusterEndpoint: https://192.168.1.200:6443
-kubernetesVersion: 1.36.7
+kubernetesVersion: 1.36.8
 talosVersion: 1.14.7
 secureboot: true
 schematicId: "@schematic.yaml.tpl"
