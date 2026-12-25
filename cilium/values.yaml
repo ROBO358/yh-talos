@@ -50,6 +50,17 @@ encryption:
   nodeEncryption: false
 envoy:
   enabled: true
+  updateStrategy:
+    rollingUpdate:
+      maxUnavailable: 1
+# The default of two would restart the agents of two storage nodes at once.
+updateStrategy:
+  rollingUpdate:
+    maxUnavailable: 1
+# Scraped by a PodMonitor in the monitoring release. A ServiceMonitor from this chart would also land in the
+# Talos bootstrap manifest, where its CRD does not exist yet.
+prometheus:
+  enabled: true
 gatewayAPI:
   enabled: true
   gatewayClass:
