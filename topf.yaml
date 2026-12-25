@@ -14,6 +14,7 @@ nodes:
   - host: c3-k8s-yh
     ip: 192.168.1.203
     role: control-plane
+  # When adding a worker, also list its IP in patches/control-plane/12-etcd-metrics-firewall.yaml.
   - host: w1-k8s-yh
     ip: 192.168.1.211
     role: worker

@@ -1,0 +1,13 @@
+# etcd serves its metrics without authentication. Only Prometheus needs them, and its traffic arrives from the worker it
+# runs on, so list every worker here.
+apiVersion: v1alpha1
+kind: NetworkRuleConfig
+name: etcd-metrics
+portSelector:
+  ports:
+    - 2381
+  protocol: tcp
+ingress:
+  - subnet: 192.168.1.211/32
+  - subnet: 192.168.1.212/32
+  - subnet: 192.168.1.213/32

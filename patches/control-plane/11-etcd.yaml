@@ -3,3 +3,5 @@ cluster:
     extraArgs:
       auto-compaction-mode: periodic
       auto-compaction-retention: 5m
+      listen-metrics-urls: http://0.0.0.0:2381
+      metrics: extensive
