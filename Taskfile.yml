@@ -8,7 +8,7 @@ vars:
   OP_VAULT: Private
   OP_ITEM: talhelper-age-key
   OP_FIELD: private key
-  CILIUM_VERSION: "1.20.5"
+  CILIUM_VERSION: "1.20.6"
   # Helm minor of the SDK in Flux helm-controller: Helm 4.1 and 4.3 render this chart's null defaults differently
   CILIUM_HELM_MINOR: "v4.3"
   CP_NODES:
