@@ -1,0 +1,13 @@
+# These metrics have no authentication, and the nodes have global IPv6 addresses. Accept only the LAN and the pods.
+apiVersion: v1alpha1
+kind: NetworkRuleConfig
+name: metrics
+portSelector:
+  ports:
+    - 9100 # node-exporter
+    - 9962 # Cilium agent
+    - 9963 # Cilium operator
+  protocol: tcp
+ingress:
+  - subnet: 192.168.1.0/24
+  - subnet: 10.244.0.0/16
