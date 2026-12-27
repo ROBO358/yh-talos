@@ -31,6 +31,7 @@ See [CLAUDE.md](./CLAUDE.md) for details on the repository split, Cilium bootstr
 
 - WSL2 から `192.168.1.0/24` への疎通確認（`talosctl version --nodes 192.168.1.201` で応答があること）
 - 1Password CLI (`op.exe`) でログイン済み
+- `export TALOSCONFIG=./talosconfig`（ファイルが無ければ `task talosconfig` で作る）
 - 必要ツール: `talosctl`, `topf`, `sops`, `helm`, `task`, `yq`
 
 ### 手順
@@ -116,6 +117,69 @@ talosctl --nodes 192.168.1.XXX --endpoints 192.168.1.XXX reboot
 ```bash
 task bootstrap --yes
 task kubeconfig
+```
+
+## etcd のバックアップと復元
+
+homelab-gitops の `infrastructure/talos-backup` が、毎日 3 時 30 分（JST）に etcd の snapshot を取り、`secrets.yaml` と同じ age の鍵で暗号化して、Cloudflare R2 の bucket `yh-cluster-etcd` に 31 日間残す。
+
+### 復元する
+
+コントロールプレーンを 2 台以上失い、etcd が過半数を取り戻せないときに使う。1 台だけなら残りの 2 台で動き続けるので、復元しない。必要ツールは `talosctl`, `topf`, `sops`, `task`, `yq`, `age`, `podman`。
+
+1. 復元に使うファイルを用意する。動いているコントロールプレーンが残っていれば、その etcd は R2 のバックアップより新しい。手順 3 で消えるので、先に取り出す。
+
+   ```bash
+   export TALOSCONFIG=./talosconfig   # 無ければ task talosconfig で作る
+   talosctl --nodes <残った台の IP> --endpoints <残った台の IP> copy /var/lib/etcd/member/snap/db output
+   ```
+
+   残っていなければ、Cloudflare の画面で R2 の `yh-cluster-etcd` を開いて最新のファイルをダウンロードし、中身を確かめてから復号する。
+
+   ```bash
+   task etcd:check-backup FILE=<ダウンロードしたファイル>
+   task etcd:decrypt-backup FILE=<ダウンロードしたファイル>
+   ```
+
+2. 台を交換したときは、新しい台に設定を入れる。
+
+   ```bash
+   task apply:node NODE=<ホスト名>
+   ```
+
+3. コントロールプレーンの etcd を消す。ワーカーと Longhorn のデータには触れない。
+
+   ```bash
+   for n in 192.168.1.201 192.168.1.202 192.168.1.203; do
+     talosctl --nodes $n --endpoints $n reset --system-labels-to-wipe EPHEMERAL --graceful=false --reboot
+   done
+   ```
+
+4. 3 台とも etcd の `STATE` が `Preparing` になったら、1 台で復元する。残りの 2 台は自動で加わる。`task bootstrap` は空の etcd を作るので使わない。
+
+   ```bash
+   for n in 192.168.1.201 192.168.1.202 192.168.1.203; do talosctl --nodes $n --endpoints $n service etcd; done
+   talosctl --nodes 192.168.1.201 --endpoints 192.168.1.201 bootstrap --recover-from=./output/etcd.snapshot
+   task health
+   ```
+
+   残った台から取り出したファイルには hash が無いので、`--recover-from=./output/db --recover-skip-hash-check` にする。
+
+5. ワーカーを再起動する。etcd の世代が巻き戻るので、動き続けていた Pod は古いキャッシュを使うおそれがある。
+
+   ```bash
+   task reboot:workers
+   rm -f output/etcd.snapshot output/db
+   ```
+
+詳しくは [Talos の Disaster Recovery](https://docs.siderolabs.com/talos/v1.14/build-and-extend-talos/cluster-operations-and-maintenance/disaster-recovery) を見る。
+
+### 復元できることを確かめる
+
+Talos か Kubernetes を更新したら、最新のファイルをダウンロードして、手元の一時的な etcd に復元する。クラスタには影響しない。
+
+```bash
+task etcd:check-backup FILE=<ダウンロードしたファイル>
 ```
 
 ---

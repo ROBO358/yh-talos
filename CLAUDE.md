@@ -76,8 +76,10 @@ task rebuild                # クラスタ再構築（destroy → bootstrap → 
 task destroy                # 全ノードの EPHEMERAL 消去・再起動（IP・Machineconfig は保持）
 task health                 # クラスタ全体のヘルスチェック（talosctl health）
 task health:nodes           # 全ノードの Talos マシンステータス確認
+task etcd:check-backup FILE=<path>    # R2 から取得した etcd のバックアップを手元で復元して確かめる
+task etcd:decrypt-backup FILE=<path>  # 同じファイルを ./output/etcd.snapshot に復号する
 task reboot:node NODE=192.168.1.201  # 特定ノードをリブート
-task reboot:workers         # Worker を1台ずつ順番にリブート
+task reboot:workers         # Worker を1台ずつ drain してリブート
 task reboot:controlplanes   # CP を1台ずつリブート（etcd クォーラム維持）
 ```
 

@@ -1,0 +1,7 @@
+# For homelab-gitops infrastructure/talos-backup. Whoever can create objects in this namespace can read all of etcd.
+apiVersion: v1alpha1
+kind: KubeTalosAPIAccessConfig
+allowedRoles:
+  - os:etcd:backup
+allowedKubernetesNamespaces:
+  - talos-backup

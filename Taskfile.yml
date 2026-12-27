@@ -199,6 +199,39 @@ tasks:
     cmds:
       - talosctl get machinestatus --nodes "{{.CP_NODES}},{{.WORKER_NODES}}"
 
+  etcd:decrypt-backup:
+    desc: "Decrypt an etcd backup downloaded from R2 into ./output/etcd.snapshot (FILE=<path>)"
+    requires:
+      vars: [FILE]
+    cmds:
+      - |
+        _KEY=$({{.OP_CMD}} item get "{{.OP_ITEM}}" --vault "{{.OP_VAULT}}" --fields "{{.OP_FIELD}}" --reveal) || exit 1
+        mkdir -p output && chmod 700 output
+        echo "$_KEY" | age --decrypt --identity - --output output/etcd.snapshot "{{.FILE}}"
+
+  etcd:check-backup:
+    desc: "Restore an etcd backup downloaded from R2 into a temporary etcd and check its contents (FILE=<path>)"
+    requires:
+      vars: [FILE]
+    vars:
+      IMAGE:
+        sh: "talosctl image k8s-bundle | grep /etcd:"
+    cmds:
+      - defer: rm -rf output/etcd.snapshot output/etcd-check
+      - defer: podman rm --force --ignore etcd-check
+      - task: etcd:decrypt-backup
+        vars:
+          FILE: "{{.FILE}}"
+      - podman run --rm --network none -v ./output:/output {{.IMAGE}} etcdutl snapshot restore /output/etcd.snapshot --data-dir /output/etcd-check
+      - podman run --detach --name etcd-check --network none -v ./output/etcd-check:/data {{.IMAGE}} etcd --data-dir /data
+      - podman exec etcd-check etcdctl endpoint health
+      - |
+        # The backup must hold every node of this cluster.
+        for NODE in $(yq '.nodes[].host' topf.yaml); do
+          podman exec etcd-check etcdctl get "/registry/minions/$NODE" --keys-only | grep "$NODE" || { echo "$NODE is not in the backup" >&2; exit 1; }
+        done
+      - echo "The backup is good."
+
   reboot:node:
     desc: "Safely reboot a specific node (NODE=<IP or hostname>)"
     requires:
@@ -207,9 +240,10 @@ tasks:
       - talosctl reboot --nodes "{{.NODE}}" --wait
 
   reboot:workers:
-    desc: "Reboot worker nodes one at a time"
+    desc: "Reboot worker nodes one at a time with drain"
     cmds:
-      - for NODE in $(echo "{{.WORKER_NODES}}" | tr ',' ' '); do echo ">>> Rebooting $NODE..."; talosctl reboot --nodes "$NODE" --wait || exit 1; done
+      # Longhorn blocks draining the node that holds the last healthy replica until the rebuild finishes
+      - for NODE in $(echo "{{.WORKER_NODES}}" | tr ',' ' '); do echo ">>> Rebooting $NODE..."; talosctl reboot --nodes "$NODE" --wait --drain --drain-timeout=45m || exit 1; done
 
   reboot:controlplanes:
     desc: "Reboot control plane nodes one at a time (maintains etcd quorum)"
