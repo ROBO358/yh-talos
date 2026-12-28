@@ -1,0 +1,42 @@
+apiVersion: v1alpha1
+kind: KubeAPIServerConfig
+extraArgs:
+  # Talos adds this to NodeRestriction
+  enable-admission-plugins: DenyServiceExternalIPs
+  audit-log-maxbackup: "50"
+---
+# Without the reads of system components the log keeps weeks of changes instead of hours.
+apiVersion: v1alpha1
+kind: KubeAuditPolicyConfig
+configuration:
+  apiVersion: audit.k8s.io/v1
+  kind: Policy
+  omitStages: [RequestReceived]
+  rules:
+    - level: None
+      resources:
+        - {group: coordination.k8s.io, resources: [leases]}
+        - {group: "", resources: [events]}
+        - {group: events.k8s.io, resources: [events]}
+    # cloudflare-kubernetes-gateway v0.10.2 rewrites these objects about once a second
+    - level: None
+      users: ["system:serviceaccount:cloudflare-gateway:cloudflare-controller-manager", "system:serviceaccount:kube-system:deployment-controller"]
+      verbs: [update]
+      namespaces: [cloudflare-gateway]
+      resources:
+        - {group: gateway.networking.k8s.io, resources: [gateways/status], resourceNames: [yh-cluster]}
+        - {group: apps, resources: [deployments, deployments/status], resourceNames: [yh-cluster]}
+        - {group: "", resources: [secrets], resourceNames: [yh-cluster]}
+    - level: Metadata
+      resources:
+        - {group: "", resources: [secrets, serviceaccounts/token]}
+    - level: None
+      verbs: [get, list, watch]
+      userGroups: ["system:nodes", "system:serviceaccounts"]
+    - level: None
+      verbs: [get, list, watch]
+      users: ["system:kube-controller-manager", "system:kube-scheduler", "system:apiserver"]
+    - level: None
+      verbs: [get]
+      nonResourceURLs: ["*"]
+    - level: Metadata

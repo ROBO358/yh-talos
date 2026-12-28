@@ -1,4 +1,4 @@
-# OIDC via Dex. Equivalent to the former --oidc-* flags: no username/groups prefix.
+# OIDC via Dex. The username has no prefix. Groups are not taken from the token, because Dex could then name system:masters.
 # Anonymous access stays at the Talos default (health endpoints only), which the kube-apiserver static pod probes need.
 apiVersion: v1alpha1
 kind: KubeAuthenticationConfig
@@ -14,10 +14,11 @@ configuration:
         url: https://dex.yh.k8s.tsuru.run
         audiences:
           - kubelogin
+      claimValidationRules:
+        # Dex lets every GitHub account log in. sub contains the GitHub user ID, so a renamed account cannot take over the name.
+        - expression: claims.sub == 'CggxODE4NjMxMhIGZ2l0aHVi'
+          message: this account may not log in to the cluster
       claimMappings:
         username:
           claim: preferred_username
-          prefix: ""
-        groups:
-          claim: groups
           prefix: ""
