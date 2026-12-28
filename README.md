@@ -22,7 +22,7 @@ See [CLAUDE.md](./CLAUDE.md) for details on the repository split, Cilium bootstr
 | ノード設定を変更した（IP・CNI・バージョン等） | `task apply` |
 | etcd・kubelet データをリセットして一から起動し直す | `task rebuild` |
 | 設定変更 + リセット両方必要（上記組み合わせ） | `task apply` → `task rebuild` |
-| Kubernetes API の CA をローテーションする（再構築なし） | `talosctl rotate-ca`（手順は CLAUDE.md） |
+| Kubernetes API の CA をローテーションする（再構築なし） | [ノードの参加を許可](#ノードの参加を許可する)してから `talosctl rotate-ca`（手順は CLAUDE.md） |
 
 > **EPHEMERAL vs STATE**: `task rebuild` は EPHEMERAL パーティション（etcd・kubelet データ）のみ消去する。  
 > STATE パーティション（Machineconfig・IP 設定）は保持されるため、事前に `task apply` で最新設定を書き込んでおく必要がある。
@@ -125,7 +125,7 @@ homelab-gitops の `infrastructure/talos-backup` が、毎日 3 時 30 分（JST
 
 ### 復元する
 
-コントロールプレーンを 2 台以上失い、etcd が過半数を取り戻せないときに使う。1 台だけなら残りの 2 台で動き続けるので、復元しない。必要ツールは `talosctl`, `topf`, `sops`, `task`, `yq`, `age`, `podman`。
+コントロールプレーンを 2 台以上失い、etcd が過半数を取り戻せないときに使う。1 台だけなら残りの 2 台で動き続けるので、復元しない。必要ツールは `talosctl`, `topf`, `sops`, `task`, `yq`, `age`, `podman`, `kubectl`, `flux`。
 
 1. 復元に使うファイルを用意する。動いているコントロールプレーンが残っていれば、その etcd は R2 のバックアップより新しい。手順 3 で消えるので、先に取り出す。
 
@@ -160,10 +160,11 @@ homelab-gitops の `infrastructure/talos-backup` が、毎日 3 時 30 分（JST
    ```bash
    for n in 192.168.1.201 192.168.1.202 192.168.1.203; do talosctl --nodes $n --endpoints $n service etcd; done
    talosctl --nodes 192.168.1.201 --endpoints 192.168.1.201 bootstrap --recover-from=./output/etcd.snapshot
-   task health
    ```
 
    残った台から取り出したファイルには hash が無いので、`--recover-from=./output/db --recover-skip-hash-check` にする。
+
+   API サーバーが応答したら、[ノードの参加を許可](#ノードの参加を許可する)してから `task health` で確かめる。
 
 5. ワーカーを再起動する。etcd の世代が巻き戻るので、動き続けていた Pod は古いキャッシュを使うおそれがある。
 
@@ -180,6 +181,21 @@ Talos か Kubernetes を更新したら、最新のファイルをダウンロ�
 
 ```bash
 task etcd:check-backup FILE=<ダウンロードしたファイル>
+```
+
+## ノードの参加を許可する
+
+homelab-gitops の policy `restrict-node-bootstrap` が、bootstrap token によるノードの証明書の要求を拒否する。動いているクラスタでノードの追加、初期化、CA のローテーションをするときと、etcd を復元するときは、admin の context（`task kubeconfig`）で先に policy を外す。外さないと、ノードは `NotReady` のままになる。
+
+```bash
+flux suspend kustomization policies
+kubectl delete validatingadmissionpolicybinding restrict-node-bootstrap
+```
+
+全ノードが `Ready` になったら戻す。
+
+```bash
+flux resume kustomization policies
 ```
 
 ---

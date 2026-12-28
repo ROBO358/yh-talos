@@ -16,7 +16,8 @@ configuration:
           - kubelogin
       claimValidationRules:
         # Dex lets every GitHub account log in. sub contains the GitHub user ID, so a renamed account cannot take over the name.
-        - expression: claims.sub == 'CggxODE4NjMxMhIGZ2l0aHVi'
+        # The name is compared too, because Dex could otherwise name a service account with full rights.
+        - expression: claims.sub == 'CggxODE4NjMxMhIGZ2l0aHVi' && claims.preferred_username == 'ROBO358'
           message: this account may not log in to the cluster
       claimMappings:
         username:

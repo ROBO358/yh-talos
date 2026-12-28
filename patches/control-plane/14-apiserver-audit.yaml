@@ -27,16 +27,19 @@ configuration:
         - {group: gateway.networking.k8s.io, resources: [gateways/status], resourceNames: [yh-cluster]}
         - {group: apps, resources: [deployments, deployments/status], resourceNames: [yh-cluster]}
         - {group: "", resources: [secrets], resourceNames: [yh-cluster]}
+    # kubectl exec and port-forward are get requests
     - level: Metadata
       resources:
-        - {group: "", resources: [secrets, serviceaccounts/token]}
+        - {group: "", resources: [secrets, serviceaccounts/token, pods/exec, pods/attach, pods/portforward, "*/proxy"]}
     - level: None
       verbs: [get, list, watch]
       userGroups: ["system:nodes", "system:serviceaccounts"]
     - level: None
       verbs: [get, list, watch]
       users: ["system:kube-controller-manager", "system:kube-scheduler", "system:apiserver"]
+    # A refused login belongs to no group, so it is recorded
     - level: None
       verbs: [get]
+      userGroups: ["system:authenticated", "system:unauthenticated"]
       nonResourceURLs: ["*"]
     - level: Metadata
