@@ -4,7 +4,7 @@ Talos Linux cluster IaC for `yh-cluster`.
 
 This repository manages:
 
-- Talos machine configuration (via [topf](https://github.com/postfinance/topf): `topf.yaml` + `patches/`)
+- Talos machine configuration (via [topf](https://github.com/postfinance/topf) 0.7.0 or later: `topf.yaml` + `patches/`)
 - Cluster secrets (SOPS + age, age key in 1Password)
 - Cluster lifecycle tasks (bootstrap, apply, upgrade, destroy, rebuild)
 - **CNI (Cilium) bootstrap manifest** — rendered from `cilium/values.yaml` into `patches/control-plane/50-cilium.yaml` (`inlineManifests`)
@@ -20,6 +20,7 @@ See [CLAUDE.md](./CLAUDE.md) for details on the repository split, Cilium bootstr
 | 状況 | 操作 |
 |---|---|
 | ノード設定を変更した（IP・CNI・バージョン等） | `task apply` |
+| ノードに届く通信の許可を変更した | [1 台ずつ試してから確定する](#ノードに届く通信) |
 | etcd・kubelet データをリセットして一から起動し直す | `task rebuild` |
 | 設定変更 + リセット両方必要（上記組み合わせ） | `task apply` → `task rebuild` |
 | Kubernetes API の CA をローテーションする（再構築なし） | [ノードの参加を許可](#ノードの参加を許可する)してから `talosctl rotate-ca`（手順は CLAUDE.md） |
@@ -182,6 +183,36 @@ Talos か Kubernetes を更新したら、最新のファイルをダウンロ�
 ```bash
 task etcd:check-backup FILE=<ダウンロードしたファイル>
 ```
+
+## ノードに届く通信
+
+各ノードは、次の表の通信だけを受け付け、ほかは Talos の Ingress Firewall で捨てる（`patches/all/50-firewall.yaml.tpl` と `patches/control-plane/12-firewall.yaml.tpl`）。ノードの IP は `topf.yaml` から埋め込むので、ノードを足したら全ノードに適用すればよい。ノードは IPv6 を使わない。
+
+| ポート | 許可する送信元 |
+|---|---|
+| Talos API 50000 | LAN |
+| Gateway 80・443、Kubernetes API 6443 | LAN、Pod |
+| kubelet 10250、Cilium 4240・4244、metrics 9100・9962・9963 | 全ノード、Pod |
+| Cilium 8472/udp・51871/udp | 全ノード |
+| etcd 2379・2380 | CP |
+| etcd の metrics 2381、trustd 50001 | worker |
+
+- LAN には、ノードと VPN のクライアントを含む。Pod は、同じノードの Pod を指す。別のノードの Pod は、そのノードのアドレスで届く。
+- VPN の設定を変えて送信元が LAN の外になると、Talos API にも Kubernetes API にもつながらなくなる。
+- Gateway に新しいポートの listener を足すときと、`hostNetwork` の Pod を新しいポートで待ち受けさせるときは、許可も足す。Gateway 以外の LoadBalancer の Service と NodePort は、Cilium が先に処理するので、ここでは制限できない。
+
+許可を間違えると、ノードの設定を変える手段がなくなる。`task apply` の代わりに次の手順で、1 台ずつ試してから確定する。確定しなければ 5 分で元に戻る。
+
+```bash
+task render
+task apply:try NODE=<ホスト名>
+# API の接続が張り直されるまで 1 分ほど待ち、クラスタの状態を確かめる
+task apply:confirm NODE=<ホスト名>
+```
+
+張られている接続は、許可を間違えても切れない。最初の 1 台は、確定したあとに再起動し、戻ることを確かめてから次のノードに進む。
+
+---
 
 ## ノードの参加を許可する
 

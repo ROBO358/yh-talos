@@ -101,6 +101,25 @@ tasks:
         _KEY=$({{.OP_CMD}} item get "{{.OP_ITEM}}" --vault "{{.OP_VAULT}}" --fields "{{.OP_FIELD}}" --reveal) || exit 1
         SOPS_AGE_KEY="$_KEY" topf apply --mode=no-reboot --nodes-filter '^{{.NODE}}$'
 
+  apply:try:
+    desc: "Apply the config of task render to one node, which reverts after 5 minutes unless task apply:confirm follows (NODE=<hostname>)"
+    requires:
+      vars: [NODE]
+    preconditions:
+      - sh: test -f "output/{{.NODE}}.yaml" && test -z "$(find topf.yaml schematic.yaml.tpl secrets.yaml patches -newer "output/{{.NODE}}.yaml")"
+        msg: "output/{{.NODE}}.yaml is missing or older than its sources. Run task render first."
+    cmds:
+      - talosctl apply-config --nodes "$(yq '.nodes[] | select(.host == "{{.NODE}}") | .ip' topf.yaml)" --file "output/{{.NODE}}.yaml" --mode=try --timeout=5m
+
+  apply:confirm:
+    desc: "Keep the config that task apply:try applied (NODE=<hostname>)"
+    requires:
+      vars: [NODE]
+    cmds:
+      # topf apply would see no difference to the running config, and the node would still revert.
+      - talosctl apply-config --nodes "$(yq '.nodes[] | select(.host == "{{.NODE}}") | .ip' topf.yaml)" --file "output/{{.NODE}}.yaml" --mode=no-reboot
+      - rm "output/{{.NODE}}.yaml"
+
   talosconfig:
     desc: "Generate ./talosconfig (os:admin client certificate, valid for 1 year) from secrets.yaml"
     cmds:

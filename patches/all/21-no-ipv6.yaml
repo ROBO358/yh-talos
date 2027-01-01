@@ -1,0 +1,6 @@
+# The cluster uses IPv4 only. With global IPv6 addresses, KubePrism would keep trying the API servers there, which the
+# firewall blocks.
+apiVersion: v1alpha1
+kind: SysctlConfig
+params:
+  net.ipv6.conf.enp1s0.disable_ipv6: "1"
