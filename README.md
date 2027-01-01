@@ -214,6 +214,15 @@ task apply:confirm NODE=<ホスト名>
 
 ---
 
+## イメージの署名
+
+ノードは、`patches/all/40-image-verification.yaml` にあるイメージを取得するとき、配布元の署名を確かめ、合わなければ取得しない。取得済みのイメージは確かめ直さない。
+
+- Pod の event に `failed to verify image` と出たら、上流が署名の方法を変えたかを確かめ、規則を直して `task apply` で全ノードに適用する。再起動は要らない。
+- 署名を確かめるための公開鍵の一覧は、`tuf-repo-cdn.sigstore.dev` から取得する。
+
+---
+
 ## ノードの参加を許可する
 
 homelab-gitops の policy `restrict-node-bootstrap` が、bootstrap token によるノードの証明書の要求を拒否する。動いているクラスタでノードの追加、初期化、CA のローテーションをするときと、etcd を復元するときは、admin の context（`task kubeconfig`）で先に policy を外す。外さないと、ノードは `NotReady` のままになる。

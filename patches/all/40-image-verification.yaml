@@ -1,0 +1,48 @@
+# Nodes refuse these images unless their publisher signed them. Images that match no rule are pulled unchecked.
+# quay.io/jetstack is missing because Talos cannot check its RSA signatures with SHA-512.
+# The GitHub rules accept every workflow of the organization, because publishers rename their release workflows.
+apiVersion: v1alpha1
+kind: ImageVerificationConfig
+rules:
+  - image: registry.k8s.io/*
+    keyless:
+      issuer: https://accounts.google.com
+      subject: krel-trust@k8s-releng-prod.iam.gserviceaccount.com
+  - image: factory.talos.dev/*
+    keyless:
+      issuer: https://accounts.google.com
+      subject: image-factory-signing@talos-production.iam.gserviceaccount.com
+  # Not signed
+  - image: ghcr.io/siderolabs/talos-backup
+    skip: true
+  - image: ghcr.io/siderolabs/*
+    keyless:
+      issuer: https://accounts.google.com
+      subject: releasemgr-svc@talos-production.iam.gserviceaccount.com
+  # Not signed
+  - image: quay.io/cilium/hubble-ui*
+    skip: true
+  - image: quay.io/cilium/*
+    keyless:
+      issuer: https://token.actions.githubusercontent.com
+      subjectRegex: ^https://github\.com/cilium/
+  - image: ghcr.io/fluxcd/*
+    keyless:
+      issuer: https://token.actions.githubusercontent.com
+      subjectRegex: ^https://github\.com/fluxcd/
+  - image: ghcr.io/external-secrets/*
+    keyless:
+      issuer: https://token.actions.githubusercontent.com
+      subjectRegex: ^https://github\.com/external-secrets/
+  - image: ghcr.io/dexidp/*
+    keyless:
+      issuer: https://token.actions.githubusercontent.com
+      subjectRegex: ^https://github\.com/dexidp/
+  - image: quay.io/prometheus-operator/*
+    keyless:
+      issuer: https://token.actions.githubusercontent.com
+      subjectRegex: ^https://github\.com/prometheus-operator/
+  - image: ghcr.io/playit-cloud/*
+    keyless:
+      issuer: https://token.actions.githubusercontent.com
+      subjectRegex: ^https://github\.com/playit-cloud/
