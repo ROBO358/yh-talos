@@ -5,6 +5,8 @@ machine:
     image: ghcr.io/siderolabs/kubelet:v{{ .KubernetesVersion }}
     defaultRuntimeSeccompProfileEnabled: true
     disableManifestsDirectory: true
+    extraConfig:
+      podPidsLimit: 4096
     extraMounts:
       - destination: /var/mnt/longhorn
         type: bind

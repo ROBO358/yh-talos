@@ -4,6 +4,8 @@ extraArgs:
   # Talos adds this to NodeRestriction
   enable-admission-plugins: DenyServiceExternalIPs
   audit-log-maxbackup: "50"
+  # The default keeps the tokens of pods valid for a year instead of an hour
+  service-account-extend-token-expiration: "false"
 ---
 # Without the reads of system components the log keeps weeks of changes instead of hours.
 apiVersion: v1alpha1
